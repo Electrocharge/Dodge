@@ -1,0 +1,87 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  # Project features tag is 4.8; use closest CI image available.
+  # Override via repo variable GODOT_CI_TAG if you pin a different image.
+  GODOT_CI_TAG: "4.5"
+
+jobs:
+  export:
+    name: Export ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:${{ env.GODOT_CI_TAG }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Web
+            preset: Web
+            path: build/web/index.html
+          - name: Linux
+            preset: Linux
+            path: build/linux/Dodge.x86_64
+          - name: Windows
+            preset: Windows Desktop
+            path: build/windows/Dodge.exe
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache Godot import
+        uses: actions/cache@v4
+        with:
+          path: .godot/
+          key: godot-import-${{ hashFiles('project.godot', '**/*.import') }}
+
+      - name: Import project
+        run: |
+          godot --headless --import --quit-after 30 || true
+
+      - name: Export ${{ matrix.name }}
+        run: |
+          mkdir -p "$(dirname '${{ matrix.path }}')"
+          godot --headless --verbose --export-release "${{ matrix.preset }}" "${{ matrix.path }}"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dodge-${{ matrix.name }}
+          path: build/
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Attach builds to release
+    needs: export
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Zip platforms
+        run: |
+          mkdir -p dist
+          for d in artifacts/*; do
+            name=$(basename "$d")
+            (cd "$d" && zip -r "../../dist/${name}.zip" .)
+          done
+          ls -la dist/
+
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
+          generate_release_notes: true
