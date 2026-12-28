@@ -7,17 +7,13 @@ on:
     branches: [main]
   workflow_dispatch:
 
-env:
-  # Project features tag is 4.8; use closest CI image available.
-  # Override via repo variable GODOT_CI_TAG if you pin a different image.
-  GODOT_CI_TAG: "4.5"
-
 jobs:
   export:
     name: Export ${{ matrix.name }}
     runs-on: ubuntu-latest
     container:
-      image: barichello/godot-ci:${{ env.GODOT_CI_TAG }}
+      # Project features tag is 4.8; 4.7.2 is the newest public godot-ci image.
+      image: barichello/godot-ci:4.7.2
     strategy:
       fail-fast: false
       matrix:
@@ -47,7 +43,7 @@ jobs:
 
       - name: Export ${{ matrix.name }}
         run: |
-          mkdir -p "$(dirname '${{ matrix.path }}')"
+          mkdir -p "$(dirname "${{ matrix.path }}")"
           godot --headless --verbose --export-release "${{ matrix.preset }}" "${{ matrix.path }}"
 
       - name: Upload artifact
